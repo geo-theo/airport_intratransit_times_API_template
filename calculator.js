@@ -1,0 +1,175 @@
+const RISK_BUFFER = [6, 16, 28];
+const RISK_LABELS = ["Tight", "Balanced", "Relaxed"];
+
+function zonedParts(date, timeZone = "America/Los_Angeles") {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "short",
+    hour: "numeric",
+    hourCycle: "h23",
+  }).formatToParts(date);
+
+  return Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+}
+
+export function trafficMultiplier(date, timeZone = "America/Los_Angeles") {
+  const parts = zonedParts(date, timeZone);
+  const hour = Number(parts.hour);
+  const weekend = parts.weekday === "Sat" || parts.weekday === "Sun";
+
+  if (weekend) {
+    if (hour >= 10 && hour < 18) return 1.24;
+    if (hour >= 18 && hour < 21) return 1.16;
+    return 1.08;
+  }
+
+  if (hour >= 6 && hour < 10) return 1.48;
+  if (hour >= 10 && hour < 15) return 1.2;
+  if (hour >= 15 && hour < 20) return 1.58;
+  if (hour >= 20 && hour < 22) return 1.22;
+  return 1.08;
+}
+
+function modeledSecurity(date, precheck, timeZone) {
+  const hour = Number(zonedParts(date, timeZone).hour);
+  let generalMinutes = 11;
+
+  if (hour >= 5 && hour < 9) generalMinutes = 24;
+  else if (hour >= 9 && hour < 13) generalMinutes = 17;
+  else if (hour >= 13 && hour < 18) generalMinutes = 21;
+  else if (hour >= 18 && hour < 22) generalMinutes = 15;
+
+  return precheck ? Math.max(5, Math.round(generalMinutes * 0.45)) : generalMinutes;
+}
+
+function weatherRoadPenalty(weather, roadMinutes) {
+  if (!weather) return 0;
+
+  let penalty = 0;
+  if (weather.precipitationProbability >= 55 || weather.rain > 0.2) {
+    penalty += Math.max(4, Math.round(roadMinutes * 0.12));
+  } else if (weather.precipitationProbability >= 30 || weather.rain > 0) {
+    penalty += 3;
+  }
+
+  if (weather.windSpeed >= 32) penalty += 4;
+  else if (weather.windSpeed >= 24) penalty += 2;
+
+  return penalty;
+}
+
+function selectSecurity({
+  departure,
+  now,
+  precheck,
+  security,
+  terminalAdjustment = 0,
+  timeZone,
+}) {
+  const fallback = modeledSecurity(departure, precheck, timeZone) + terminalAdjustment;
+  if (!security?.fetchedAt) {
+    return { minutes: fallback, source: "model", stale: true };
+  }
+
+  const fetchedAt = new Date(security.fetchedAt);
+  const ageMinutes = Math.abs(now.getTime() - fetchedAt.getTime()) / 60000;
+  const flightHoursAway = (departure.getTime() - now.getTime()) / 3600000;
+  const liveValue = precheck ? security.precheckMinutes : security.generalMinutes;
+  const usable = Number.isFinite(liveValue) && ageMinutes <= 150 && flightHoursAway <= 7;
+
+  if (!usable) {
+    return { minutes: fallback, source: "model", stale: ageMinutes > 150 };
+  }
+
+  return {
+    minutes: Math.max(2, Math.round(liveValue + terminalAdjustment)),
+    source: "official snapshot",
+    stale: false,
+  };
+}
+
+export function calculateDeparture({
+  flight,
+  route,
+  weather,
+  security,
+  mode = "rideshare",
+  precheck = false,
+  checkedBag = false,
+  risk = 1,
+  now = new Date(),
+  timeZone = "America/Los_Angeles",
+}) {
+  const departure = new Date(flight.departure);
+  const baseRoadMinutes = Math.max(1, Math.round(route.baseMinutes || 34));
+  const riskIndex = Math.min(2, Math.max(0, Number(risk) || 0));
+
+  let provisionalLeave = new Date(departure.getTime() - 150 * 60000);
+  let multiplier = trafficMultiplier(provisionalLeave, timeZone);
+  let roadMinutes = Math.ceil(baseRoadMinutes * multiplier);
+  roadMinutes += weatherRoadPenalty(weather, roadMinutes);
+
+  const terminalAdjustment = { "3": 2, "4": 0, "7": 1 }[String(flight.terminal)] || 1;
+  const securityEstimate = selectSecurity({
+    departure,
+    now,
+    precheck,
+    security,
+    terminalAdjustment,
+    timeZone,
+  });
+
+  const terminalAccess =
+    mode === "parking"
+      ? Math.ceil(7 + (multiplier - 1) * 4)
+      : Math.ceil(9 + (multiplier - 1) * 10);
+  const parking = mode === "parking" ? 10 : 0;
+  const shuttle = mode === "parking" ? Math.ceil(20 + (multiplier - 1) * 13) : 0;
+  const bagDrop = checkedBag ? 18 : 0;
+  const gateWalk = Math.max(8, Math.round(flight.walkMinutes || 12));
+  const boardingCutoff = 15;
+  const staleDataPenalty = securityEstimate.stale ? 5 : 0;
+  const uncertainty = RISK_BUFFER[riskIndex] + staleDataPenalty;
+
+  let components = {
+    road: roadMinutes,
+    terminalAccess,
+    parking,
+    shuttle,
+    bagDrop,
+    security: securityEstimate.minutes,
+    gateWalk,
+    boardingCutoff,
+    uncertainty,
+  };
+
+  let totalMinutes = Object.values(components).reduce((total, minutes) => total + minutes, 0);
+  provisionalLeave = new Date(departure.getTime() - totalMinutes * 60000);
+  const refinedMultiplier = trafficMultiplier(provisionalLeave, timeZone);
+
+  if (refinedMultiplier !== multiplier) {
+    multiplier = refinedMultiplier;
+    roadMinutes = Math.ceil(baseRoadMinutes * multiplier);
+    roadMinutes += weatherRoadPenalty(weather, roadMinutes);
+    components = { ...components, road: roadMinutes };
+    totalMinutes = Object.values(components).reduce((total, minutes) => total + minutes, 0);
+  }
+
+  const leaveTime = new Date(departure.getTime() - totalMinutes * 60000);
+  let confidence = 52;
+  if (route.source === "live") confidence += 14;
+  if (weather?.source === "live") confidence += 10;
+  if (securityEstimate.source === "official snapshot") confidence += 14;
+  if (securityEstimate.stale) confidence -= 7;
+  confidence = Math.max(40, Math.min(88, confidence));
+
+  return {
+    leaveTime,
+    totalMinutes,
+    multiplier,
+    confidence,
+    riskLabel: RISK_LABELS[riskIndex],
+    securitySource: securityEstimate.source,
+    components,
+  };
+}

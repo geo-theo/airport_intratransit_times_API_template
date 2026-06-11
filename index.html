@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta
+      name="description"
+      content="A transparent prototype that estimates the latest safe time to leave for LAX."
+    >
+    <title>Depart By - LAX departure buffer</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="./" aria-label="Depart By home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" role="img">
+            <path d="M7 25.5 17.9 6l3.5 1.4-2.6 10.2 8.7-4 1.7 2.9-11.8 8.7-3.8 5.7-2.4-1.1 2.2-7.6-4.7 5.4z"/>
+          </svg>
+        </span>
+        <span>Depart By</span>
+      </a>
+      <div class="header-meta">
+        <span class="airport-pill">LAX prototype</span>
+        <span class="signal-pill" id="header-signal">
+          <span class="signal-dot"></span>
+          Loading live signals
+        </span>
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div>
+          <p class="eyebrow">A better airport buffer</p>
+          <h1>How late can you leave?</h1>
+        </div>
+        <p class="intro-copy">
+          One answer built from the drive, airport conditions, security,
+          terminal time, and how much uncertainty you are willing to carry.
+        </p>
+      </section>
+
+      <section class="planner-shell" aria-label="Airport departure planner">
+        <aside class="controls-card">
+          <div class="section-heading">
+            <div>
+              <p class="step-label">01</p>
+              <h2>Your trip</h2>
+            </div>
+            <button class="text-button" id="random-flight" type="button">Pick another</button>
+          </div>
+
+          <div class="field-group">
+            <span class="field-label">Starting from</span>
+            <div class="location-field">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 21s6-5.1 6-11a6 6 0 1 0-12 0c0 5.9 6 11 6 11Z"/>
+                <circle cx="12" cy="10" r="2.2"/>
+              </svg>
+              <div>
+                <strong>Los Angeles Central Library</strong>
+                <span>630 W 5th St, Los Angeles, CA</span>
+              </div>
+              <span class="prototype-tag">Sample</span>
+            </div>
+          </div>
+
+          <fieldset class="field-group">
+            <legend class="field-label">Sample flight</legend>
+            <div class="flight-options" id="flight-options"></div>
+          </fieldset>
+
+          <div class="selected-flight" aria-live="polite">
+            <div class="airline-badge" id="airline-badge">AA</div>
+            <div>
+              <strong id="flight-title">American 2034 to Dallas</strong>
+              <span id="flight-details">Terminal 4, Gate 46B</span>
+            </div>
+            <time id="flight-time">6:35 PM</time>
+          </div>
+
+          <fieldset class="field-group">
+            <legend class="field-label">Getting to the terminal</legend>
+            <div class="segmented-control">
+              <label>
+                <input type="radio" name="travel-mode" value="rideshare" checked>
+                <span>Drop-off</span>
+              </label>
+              <label>
+                <input type="radio" name="travel-mode" value="parking">
+                <span>Economy parking</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="toggle-list">
+            <label class="toggle-row">
+              <span>
+                <strong>TSA PreCheck</strong>
+                <small>Use the expedited checkpoint estimate</small>
+              </span>
+              <input type="checkbox" id="precheck">
+              <span class="toggle" aria-hidden="true"></span>
+            </label>
+            <label class="toggle-row">
+              <span>
+                <strong>Checked bag</strong>
+                <small>Add airline bag-drop time</small>
+              </span>
+              <input type="checkbox" id="checked-bag">
+              <span class="toggle" aria-hidden="true"></span>
+            </label>
+          </div>
+
+          <div class="field-group risk-group">
+            <div class="risk-header">
+              <span class="field-label">Buffer style</span>
+              <strong id="risk-label">Balanced</strong>
+            </div>
+            <input
+              id="risk"
+              class="risk-slider"
+              type="range"
+              min="0"
+              max="2"
+              step="1"
+              value="1"
+              aria-label="Buffer style"
+            >
+            <div class="risk-scale" aria-hidden="true">
+              <span>Tight</span>
+              <span>Balanced</span>
+              <span>Relaxed</span>
+            </div>
+          </div>
+        </aside>
+
+        <section class="results-column" aria-live="polite">
+          <article class="answer-card">
+            <div class="answer-topline">
+              <span class="answer-label">Latest recommended departure</span>
+              <span class="confidence-pill" id="confidence">Calculating</span>
+            </div>
+            <div class="answer-main">
+              <div>
+                <p class="leave-time" id="leave-time">--:--</p>
+                <p class="leave-date" id="leave-date">Gathering current conditions</p>
+              </div>
+              <div class="countdown-block">
+                <span>That is</span>
+                <strong id="countdown">--</strong>
+                <span>from now</span>
+              </div>
+            </div>
+            <div class="answer-note">
+              <span class="note-icon">i</span>
+              <p id="answer-note">
+                This is a prototype estimate, not a guarantee. Recheck your airline before leaving.
+              </p>
+            </div>
+          </article>
+
+          <div class="results-grid">
+            <article class="breakdown-card">
+              <div class="card-heading">
+                <div>
+                  <p class="step-label">02</p>
+                  <h2>Where the time goes</h2>
+                </div>
+                <strong id="total-buffer">-- min</strong>
+              </div>
+              <div class="timeline" id="timeline"></div>
+            </article>
+
+            <article class="route-card">
+              <div class="route-heading">
+                <div>
+                  <p class="step-label">03</p>
+                  <h2>Downtown to LAX</h2>
+                </div>
+                <span id="route-distance">-- mi</span>
+              </div>
+              <div class="route-visual">
+                <svg id="route-map" viewBox="0 0 420 180" role="img" aria-label="Route from downtown Los Angeles to LAX">
+                  <defs>
+                    <linearGradient id="route-gradient" x1="0" x2="1">
+                      <stop offset="0" stop-color="#f3c84b"/>
+                      <stop offset="1" stop-color="#ff805d"/>
+                    </linearGradient>
+                    <filter id="route-shadow" x="-20%" y="-20%" width="140%" height="140%">
+                      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-opacity=".2"/>
+                    </filter>
+                  </defs>
+                  <path class="map-road map-road-a" d="M15 45 C100 82 167 18 260 56 S357 111 410 83"/>
+                  <path class="map-road map-road-b" d="M72 5 C95 54 81 118 142 178"/>
+                  <path class="map-road map-road-c" d="M245 2 C226 58 286 112 253 180"/>
+                  <path
+                    id="route-path"
+                    class="route-path"
+                    d="M355 40 C318 56 289 79 251 80 C205 82 182 121 131 130 C94 136 68 148 42 152"
+                  />
+                  <circle id="route-start" class="route-point start" cx="355" cy="40" r="7"/>
+                  <circle id="route-end" class="route-point end" cx="42" cy="152" r="9"/>
+                  <text id="route-start-label" x="332" y="25" text-anchor="end">Downtown</text>
+                  <text id="route-end-label" x="18" y="176">LAX</text>
+                </svg>
+                <div class="route-stat route-stat-left">
+                  <span>Road baseline</span>
+                  <strong id="road-baseline">-- min</strong>
+                </div>
+                <div class="route-stat route-stat-right">
+                  <span>Traffic model</span>
+                  <strong id="traffic-factor">--</strong>
+                </div>
+              </div>
+              <p class="route-disclaimer">
+                OSRM provides the current road route, but not live traffic. Rush-hour delay is modeled and labeled separately.
+              </p>
+            </article>
+          </div>
+
+          <article class="signals-card">
+            <div class="card-heading">
+              <div>
+                <p class="step-label">Live inputs</p>
+                <h2>What the estimate knows</h2>
+              </div>
+              <button class="refresh-button" id="refresh-data" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 6v5h-5M4 18v-5h5M6.1 9A7 7 0 0 1 18 6l2 2M17.9 15A7 7 0 0 1 6 18l-2-2"/>
+                </svg>
+                Refresh
+              </button>
+            </div>
+            <div class="signal-grid">
+              <div class="signal-card">
+                <div class="signal-card-top">
+                  <span class="signal-icon road-icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21 10 3M16 21 14 3M12 6v3M12 13v3"/></svg>
+                  </span>
+                  <span class="source-type live" id="route-source-type">Loading</span>
+                </div>
+                <strong id="route-signal">Road route</strong>
+                <span id="route-signal-detail">Contacting OSRM</span>
+              </div>
+              <div class="signal-card">
+                <div class="signal-card-top">
+                  <span class="signal-icon security-icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.7 2.9 8.2 7 10 4.1-1.8 7-5.3 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-5"/></svg>
+                  </span>
+                  <span class="source-type snapshot" id="security-source-type">Snapshot</span>
+                </div>
+                <strong id="security-signal">LAX security</strong>
+                <span id="security-signal-detail">Loading official snapshot</span>
+              </div>
+              <div class="signal-card">
+                <div class="signal-card-top">
+                  <span class="signal-icon weather-icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .4-8A6 6 0 0 0 6 8.8 4.6 4.6 0 0 0 7 18Z"/></svg>
+                  </span>
+                  <span class="source-type live" id="weather-source-type">Loading</span>
+                </div>
+                <strong id="weather-signal">Airport weather</strong>
+                <span id="weather-signal-detail">Contacting Open-Meteo</span>
+              </div>
+              <div class="signal-card">
+                <div class="signal-card-top">
+                  <span class="signal-icon model-icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 16l4-5 3 3 5-7"/></svg>
+                  </span>
+                  <span class="source-type model">Modeled</span>
+                </div>
+                <strong>Traffic and terminal flow</strong>
+                <span id="model-signal-detail">Time-of-day curves plus airport transfer rules</span>
+              </div>
+            </div>
+          </article>
+        </section>
+      </section>
+
+      <section class="method-section">
+        <div>
+          <p class="eyebrow">Built for honest uncertainty</p>
+          <h2>Live where possible. Modeled where necessary.</h2>
+        </div>
+        <p>
+          GitHub Pages cannot hide API keys, so this prototype uses public,
+          browser-safe services and a scheduled repository update for LAX's
+          official security page. Every estimate identifies whether it is live,
+          a recent snapshot, or a model.
+        </p>
+        <details>
+          <summary>See calculation method and sources</summary>
+          <div class="method-details">
+            <p>
+              The departure time subtracts road travel, terminal access,
+              security, bag drop, gate walk, boarding cutoff, weather impact,
+              and a user-selected uncertainty margin from the scheduled flight.
+            </p>
+            <div class="source-links">
+              <a href="https://project-osrm.org/docs/v5.24.0/api/#route-service">OSRM routing docs</a>
+              <a href="https://open-meteo.com/en/docs">Open-Meteo docs</a>
+              <a href="https://www.flylax.com/wait-times">Official LAX wait times</a>
+            </div>
+          </div>
+        </details>
+      </section>
+    </main>
+
+    <footer>
+      <span>Depart By prototype</span>
+      <span>Sample flights only. Always verify with your airline and airport.</span>
+    </footer>
+  </body>
+</html>
