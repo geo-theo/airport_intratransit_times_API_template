@@ -58,6 +58,52 @@ function weatherRoadPenalty(weather, roadMinutes) {
   return penalty;
 }
 
+function selectTraffic({
+  leaveTime,
+  now,
+  traffic,
+  modeledMultiplier,
+  timeZone,
+}) {
+  if (!traffic?.fetchedAt) {
+    return {
+      multiplier: modeledMultiplier,
+      source: "time-of-day model",
+      stale: true,
+      confidence: 0,
+      weight: 0,
+    };
+  }
+
+  const fetchedAt = new Date(traffic.fetchedAt);
+  const ageMinutes = Math.max(0, (now.getTime() - fetchedAt.getTime()) / 60000);
+  if (ageMinutes > 90) {
+    return {
+      multiplier: modeledMultiplier,
+      source: "time-of-day model",
+      stale: true,
+      confidence: traffic.confidence || 0,
+      weight: 0,
+    };
+  }
+
+  const currentModeledMultiplier = trafficMultiplier(now, timeZone);
+  const snapshotMultiplier = Number(traffic.multiplier) || currentModeledMultiplier;
+  const horizonHours = Math.max(0, (leaveTime.getTime() - now.getTime()) / 3600000);
+  const horizonWeight = Math.max(0, Math.min(1, 1 - horizonHours / 4));
+  const recencyWeight = Math.max(0, Math.min(1, 1 - ageMinutes / 90));
+  const weight = horizonWeight * recencyWeight;
+  const multiplierDelta = snapshotMultiplier - currentModeledMultiplier;
+
+  return {
+    multiplier: Math.max(1, modeledMultiplier + multiplierDelta * weight),
+    source: "Caltrans/CHP snapshot",
+    stale: false,
+    confidence: traffic.confidence || 0,
+    weight,
+  };
+}
+
 function selectSecurity({
   departure,
   now,
@@ -93,6 +139,7 @@ export function calculateDeparture({
   route,
   weather,
   security,
+  traffic,
   mode = "rideshare",
   precheck = false,
   checkedBag = false,
@@ -105,7 +152,14 @@ export function calculateDeparture({
   const riskIndex = Math.min(2, Math.max(0, Number(risk) || 0));
 
   let provisionalLeave = new Date(departure.getTime() - 150 * 60000);
-  let multiplier = trafficMultiplier(provisionalLeave, timeZone);
+  let trafficEstimate = selectTraffic({
+    leaveTime: provisionalLeave,
+    now,
+    traffic,
+    modeledMultiplier: trafficMultiplier(provisionalLeave, timeZone),
+    timeZone,
+  });
+  let multiplier = trafficEstimate.multiplier;
   let roadMinutes = Math.ceil(baseRoadMinutes * multiplier);
   roadMinutes += weatherRoadPenalty(weather, roadMinutes);
 
@@ -145,9 +199,17 @@ export function calculateDeparture({
 
   let totalMinutes = Object.values(components).reduce((total, minutes) => total + minutes, 0);
   provisionalLeave = new Date(departure.getTime() - totalMinutes * 60000);
-  const refinedMultiplier = trafficMultiplier(provisionalLeave, timeZone);
+  const refinedTrafficEstimate = selectTraffic({
+    leaveTime: provisionalLeave,
+    now,
+    traffic,
+    modeledMultiplier: trafficMultiplier(provisionalLeave, timeZone),
+    timeZone,
+  });
+  const refinedMultiplier = refinedTrafficEstimate.multiplier;
 
-  if (refinedMultiplier !== multiplier) {
+  if (Math.abs(refinedMultiplier - multiplier) > 0.01) {
+    trafficEstimate = refinedTrafficEstimate;
     multiplier = refinedMultiplier;
     roadMinutes = Math.ceil(baseRoadMinutes * multiplier);
     roadMinutes += weatherRoadPenalty(weather, roadMinutes);
@@ -159,9 +221,11 @@ export function calculateDeparture({
   let confidence = 52;
   if (route.source === "live") confidence += 14;
   if (weather?.source === "live") confidence += 10;
+  if (trafficEstimate.source === "Caltrans/CHP snapshot") confidence += Math.round(trafficEstimate.confidence / 8);
   if (securityEstimate.source === "official snapshot") confidence += 14;
+  if (trafficEstimate.stale) confidence -= 5;
   if (securityEstimate.stale) confidence -= 7;
-  confidence = Math.max(40, Math.min(88, confidence));
+  confidence = Math.max(40, Math.min(92, confidence));
 
   return {
     leaveTime,
@@ -170,6 +234,8 @@ export function calculateDeparture({
     confidence,
     riskLabel: RISK_LABELS[riskIndex],
     securitySource: securityEstimate.source,
+    trafficSource: trafficEstimate.source,
+    trafficWeight: trafficEstimate.weight,
     components,
   };
 }

@@ -1,0 +1,72 @@
+{
+  "airport": "LAX",
+  "corridor": "Los Angeles Central Library to LAX",
+  "fetchedAt": "2026-06-28T20:58:43.786Z",
+  "route": {
+    "source": "live",
+    "baseMinutes": 24.6,
+    "distanceMiles": 18
+  },
+  "multiplier": 1.81,
+  "timeOfDayMultiplier": 1.24,
+  "eventPenaltyMinutes": 14,
+  "incidentPenaltyMinutes": 14,
+  "closurePenaltyMinutes": 0,
+  "speedRatio": {
+    "observed": null,
+    "modeled": 0.55,
+    "source": "time-of-day plus open incidents and closures"
+  },
+  "pems": {
+    "configured": false,
+    "speedRatio": null,
+    "note": "Caltrans PeMS usually requires an authenticated account; this prototype leaves a slot for that feed."
+  },
+  "confidence": 82,
+  "incidents": [
+    {
+      "id": "260628LA1508",
+      "title": "1183-Trfc Collision-Unkn Inj",
+      "location": "I105 W / CRENSHAW BLVD OFR",
+      "latitude": 33.925606,
+      "longitude": -118.321377,
+      "severity": "moderate",
+      "penaltyMinutes": 7,
+      "distanceMiles": 0,
+      "source": "QuickMap CHP"
+    },
+    {
+      "id": "260628LAFSP0043",
+      "title": "1183-Trfc Collision-Unkn Inj",
+      "location": "I110 N / W Adams Blvd Ofr",
+      "latitude": 34.023627,
+      "longitude": -118.276422,
+      "severity": "moderate",
+      "penaltyMinutes": 7,
+      "distanceMiles": 0.03,
+      "source": "QuickMap CHP"
+    },
+    {
+      "id": "260628LA0982",
+      "title": "1183-Trfc Collision-Unkn Inj",
+      "location": "S Inglewood Ave / W 104th St",
+      "latitude": 33.941805,
+      "longitude": -118.361322,
+      "severity": "moderate",
+      "penaltyMinutes": 7,
+      "distanceMiles": 0.63,
+      "source": "QuickMap CHP"
+    }
+  ],
+  "closures": [],
+  "sourceStatus": {
+    "route": "ok",
+    "incidents": "ok",
+    "closures": "ok"
+  },
+  "sources": {
+    "route": "https://router.project-osrm.org/route/v1/driving/-118.2551,34.0505;-118.4085,33.9416?overview=full&geometries=geojson",
+    "incidents": "https://quickmap.dot.ca.gov/data/chp-only.kml",
+    "closures": "https://cwwp2.dot.ca.gov/data/d7/lcs/lcsStatusD07.json"
+  }
+}

@@ -211,12 +211,12 @@
                   <strong id="road-baseline">-- min</strong>
                 </div>
                 <div class="route-stat route-stat-right">
-                  <span>Traffic model</span>
+                  <span>Traffic factor</span>
                   <strong id="traffic-factor">--</strong>
                 </div>
               </div>
               <p class="route-disclaimer">
-                OSRM provides the current road route, but not live traffic. Rush-hour delay is modeled and labeled separately.
+                OSRM provides the road route, while the traffic factor blends time-of-day modeling with cached Caltrans and CHP signals.
               </p>
             </article>
           </div>
@@ -270,10 +270,10 @@
                   <span class="signal-icon model-icon">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 16l4-5 3 3 5-7"/></svg>
                   </span>
-                  <span class="source-type model">Modeled</span>
+                  <span class="source-type model" id="traffic-source-type">Loading</span>
                 </div>
-                <strong>Traffic and terminal flow</strong>
-                <span id="model-signal-detail">Time-of-day curves plus airport transfer rules</span>
+                <strong>Traffic conditions</strong>
+                <span id="traffic-signal-detail">Loading open traffic snapshot</span>
               </div>
             </div>
           </article>
@@ -288,8 +288,8 @@
         <p>
           GitHub Pages cannot hide API keys, so this prototype uses public,
           browser-safe services and a scheduled repository update for LAX's
-          official security page. Every estimate identifies whether it is live,
-          a recent snapshot, or a model.
+          official security page plus open traffic feeds. Every estimate
+          identifies whether it is live, a recent snapshot, or a model.
         </p>
         <details>
           <summary>See calculation method and sources</summary>
@@ -303,6 +303,8 @@
               <a href="https://project-osrm.org/docs/v5.24.0/api/#route-service">OSRM routing docs</a>
               <a href="https://open-meteo.com/en/docs">Open-Meteo docs</a>
               <a href="https://www.flylax.com/wait-times">Official LAX wait times</a>
+              <a href="https://dot.ca.gov/programs/traffic-operations/traveler-information/cwwp">Caltrans CWWP2</a>
+              <a href="https://quickmap.dot.ca.gov/trafficMapFaq.html">QuickMap FAQ</a>
             </div>
           </div>
         </details>

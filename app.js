@@ -22,6 +22,7 @@ const state = {
     geometry: null,
   },
   security: null,
+  traffic: null,
   weatherForecast: null,
   loading: false,
 };
@@ -170,6 +171,7 @@ function calculate() {
     route: state.route,
     weather: weatherFor(approximateLeave),
     security: state.security,
+    traffic: state.traffic,
     mode: modeValue(),
     precheck: elements.precheck.checked,
     checkedBag: elements.checkedBag.checked,
@@ -190,8 +192,12 @@ function formatCountdown(date) {
 }
 
 function timelineItems(result) {
+  const roadDetail =
+    result.trafficSource === "Caltrans/CHP snapshot"
+      ? "OSRM plus cached Caltrans/CHP traffic"
+      : "OSRM route plus modeled traffic";
   const labels = [
-    ["road", "Drive to LAX", "OSRM route plus modeled traffic", "#f3c84b"],
+    ["road", "Drive to LAX", roadDetail, "#f3c84b"],
     ["parking", "Park the car", "Economy garage entry and parking", "#8caaa0"],
     ["shuttle", "Parking shuttle", "Wait, board, and transfer to terminal", "#7ab8d5"],
     ["terminalAccess", "Reach the checkpoint", "Airport loop and curb congestion", "#ff805d"],
@@ -241,9 +247,15 @@ function renderCalculation() {
   elements.roadBaseline.textContent = `${Math.round(state.route.baseMinutes)} min`;
   elements.trafficFactor.textContent = `x${result.multiplier.toFixed(2)}`;
   elements.riskLabel.textContent = result.riskLabel;
-  elements.modelSignalDetail.textContent = `${Math.round(
-    (result.multiplier - 1) * 100,
-  )}% time-of-day road uplift; ${result.riskLabel.toLowerCase()} uncertainty`;
+  if (state.traffic?.fetchedAt && result.trafficSource === "Caltrans/CHP snapshot") {
+    elements.trafficSignalDetail.textContent = `${state.traffic.incidents?.length || 0} CHP incident(s), ${
+      state.traffic.closures?.length || 0
+    } closure(s); x${state.traffic.multiplier.toFixed(2)} snapshot`;
+  } else {
+    elements.trafficSignalDetail.textContent = `${Math.round(
+      (result.multiplier - 1) * 100,
+    )}% time-of-day road uplift; ${result.riskLabel.toLowerCase()} uncertainty`;
+  }
 
   const expired = leaveTime.getTime() <= Date.now();
   elements.answerNote.textContent = expired
@@ -387,21 +399,62 @@ function relativeAge(date) {
   return `${hours} hr ago`;
 }
 
+function snapshotFresh(fetchedAt, maxAgeMinutes) {
+  if (!fetchedAt) return false;
+  return Date.now() - new Date(fetchedAt).getTime() <= maxAgeMinutes * 60000;
+}
+
 async function loadSecurity() {
   try {
     const response = await fetchWithTimeout(`./data/lax-security.json?ts=${Date.now()}`);
     const data = await response.json();
     state.security = data;
     const fetchedAt = new Date(data.fetchedAt);
+    const ageMinutes = Math.max(0, (Date.now() - fetchedAt.getTime()) / 60000);
 
-    setSourceType(elements.securitySourceType, "Snapshot", "snapshot");
-    elements.securitySignalDetail.textContent = `${data.generalMinutes} min general, ${
-      data.precheckMinutes
-    } min PreCheck; ${relativeAge(fetchedAt)}`;
+    if (ageMinutes > 150) {
+      setSourceType(elements.securitySourceType, "Stale", "fallback");
+      elements.securitySignalDetail.textContent = `Snapshot ${relativeAge(
+        fetchedAt,
+      )}; using time-of-day security model`;
+    } else {
+      setSourceType(elements.securitySourceType, "Snapshot", "snapshot");
+      elements.securitySignalDetail.textContent = `${data.generalMinutes} min general, ${
+        data.precheckMinutes
+      } min PreCheck; ${relativeAge(fetchedAt)}`;
+    }
   } catch {
     state.security = null;
     setSourceType(elements.securitySourceType, "Modeled", "model");
     elements.securitySignalDetail.textContent = "Official snapshot unavailable; using time-of-day model";
+  }
+
+  renderCalculation();
+}
+
+async function loadTraffic() {
+  try {
+    const response = await fetchWithTimeout(`./data/traffic-lax.json?ts=${Date.now()}`);
+    const data = await response.json();
+    state.traffic = data;
+    const fetchedAt = new Date(data.fetchedAt);
+    const ageMinutes = Math.max(0, (Date.now() - fetchedAt.getTime()) / 60000);
+
+    if (ageMinutes > 90) {
+      setSourceType(elements.trafficSourceType, "Stale", "fallback");
+      elements.trafficSignalDetail.textContent = `Snapshot ${relativeAge(
+        fetchedAt,
+      )}; using time-of-day model until refreshed`;
+    } else {
+      setSourceType(elements.trafficSourceType, "Snapshot", "snapshot");
+      elements.trafficSignalDetail.textContent = `${data.incidents?.length || 0} CHP incident(s), ${
+        data.closures?.length || 0
+      } closure(s); ${relativeAge(fetchedAt)}`;
+    }
+  } catch {
+    state.traffic = null;
+    setSourceType(elements.trafficSourceType, "Modeled", "model");
+    elements.trafficSignalDetail.textContent = "Open traffic snapshot unavailable; using time-of-day model";
   }
 
   renderCalculation();
@@ -413,14 +466,15 @@ async function refreshSignals() {
   elements.refreshData.classList.add("loading");
   elements.refreshData.disabled = true;
 
-  await Promise.allSettled([loadRoute(), loadWeather(), loadSecurity()]);
+  await Promise.allSettled([loadRoute(), loadWeather(), loadSecurity(), loadTraffic()]);
 
   const liveCount = [
     state.route.source === "live",
     state.weatherForecast?.current?.source === "live",
-    Boolean(state.security?.fetchedAt),
+    snapshotFresh(state.security?.fetchedAt, 150),
+    snapshotFresh(state.traffic?.fetchedAt, 90),
   ].filter(Boolean).length;
-  elements.headerSignal.innerHTML = `<span class="signal-dot"></span>${liveCount} of 3 signals ready`;
+  elements.headerSignal.innerHTML = `<span class="signal-dot"></span>${liveCount} of 4 signals ready`;
   elements.refreshData.classList.remove("loading");
   elements.refreshData.disabled = false;
   state.loading = false;
@@ -490,7 +544,8 @@ function cacheElements() {
     "security-signal-detail",
     "weather-source-type",
     "weather-signal-detail",
-    "model-signal-detail",
+    "traffic-source-type",
+    "traffic-signal-detail",
     "refresh-data",
     "header-signal",
   ].forEach((id) => {

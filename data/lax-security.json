@@ -1,9 +1,9 @@
 {
   "airport": "LAX",
   "terminal": "TBIT",
-  "generalMinutes": 7,
-  "precheckMinutes": 3,
-  "sourceUpdatedAt": "06/10/2026 04:50:08 PM",
-  "fetchedAt": "2026-06-10T23:55:57.294Z",
+  "generalMinutes": 10,
+  "precheckMinutes": 5,
+  "sourceUpdatedAt": "06/28/2026 01:55:38 PM",
+  "fetchedAt": "2026-06-28T21:00:22.278Z",
   "source": "https://www.flylax.com/wait-times"
 }

@@ -93,3 +93,47 @@ test("stale security data falls back to the time-of-day model", () => {
   assert.equal(result.securitySource, "model");
   assert.ok(result.components.uncertainty > 16);
 });
+
+test("fresh Caltrans and CHP traffic snapshot can increase road time", () => {
+  const common = {
+    flight: baseFlight,
+    route,
+    security: freshSecurity,
+    weather: null,
+    now: new Date("2026-06-10T20:00:00.000Z"),
+    risk: 1,
+  };
+  const modeled = calculateDeparture(common);
+  const withTraffic = calculateDeparture({
+    ...common,
+    traffic: {
+      fetchedAt: "2026-06-10T19:58:00.000Z",
+      multiplier: 2.05,
+      confidence: 78,
+      incidents: [{ title: "Traffic collision" }],
+      closures: [{ route: "I-105" }],
+    },
+  });
+
+  assert.equal(withTraffic.trafficSource, "Caltrans/CHP snapshot");
+  assert.ok(withTraffic.components.road > modeled.components.road);
+  assert.ok(withTraffic.confidence > modeled.confidence);
+});
+
+test("stale traffic snapshot falls back to the time-of-day model", () => {
+  const result = calculateDeparture({
+    flight: baseFlight,
+    route,
+    security: freshSecurity,
+    weather: null,
+    now: new Date("2026-06-10T20:00:00.000Z"),
+    risk: 1,
+    traffic: {
+      fetchedAt: "2026-06-10T17:00:00.000Z",
+      multiplier: 2.2,
+      confidence: 78,
+    },
+  });
+
+  assert.equal(result.trafficSource, "time-of-day model");
+});
