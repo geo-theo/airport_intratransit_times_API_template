@@ -42,6 +42,10 @@ Refresh the checked-in LAX security snapshot with:
 node scripts/refresh-lax-data.mjs
 ```
 
+If LAX blocks or changes the wait-time page, the script preserves the previous
+snapshot, records `sourceStatus: "fallback"` plus `lastRefreshError`, and exits
+successfully so the scheduled deploy can continue.
+
 Refresh the checked-in open traffic snapshot with:
 
 ```powershell

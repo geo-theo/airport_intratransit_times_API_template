@@ -5,5 +5,8 @@
   "precheckMinutes": 5,
   "sourceUpdatedAt": "06/28/2026 01:55:38 PM",
   "fetchedAt": "2026-06-28T21:00:22.278Z",
-  "source": "https://www.flylax.com/wait-times"
+  "source": "https://www.flylax.com/wait-times",
+  "refreshAttemptedAt": "2026-09-18T04:26:57.933Z",
+  "sourceStatus": "fallback",
+  "lastRefreshError": "LAX returned HTTP 403"
 }
