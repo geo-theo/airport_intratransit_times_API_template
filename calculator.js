@@ -1,3 +1,5 @@
+import { AIRPORTS } from "./airports.js";
+
 const RISK_BUFFER = [6, 16, 28];
 const RISK_LABELS = ["Tight", "Balanced", "Relaxed"];
 
@@ -104,6 +106,13 @@ function selectTraffic({
   };
 }
 
+export function securitySnapshotFresh(security, now = new Date()) {
+  const observedAt = security?.observedAt ?? security?.fetchedAt;
+  if (!observedAt) return false;
+  const ageMinutes = Math.abs(now.getTime() - new Date(observedAt).getTime()) / 60000;
+  return ageMinutes <= 150;
+}
+
 function selectSecurity({
   departure,
   now,
@@ -113,22 +122,17 @@ function selectSecurity({
   timeZone,
 }) {
   const fallback = modeledSecurity(departure, precheck, timeZone) + terminalAdjustment;
-  if (!security?.fetchedAt) {
-    return { minutes: fallback, source: "model", stale: true };
-  }
-
-  const fetchedAt = new Date(security.fetchedAt);
-  const ageMinutes = Math.abs(now.getTime() - fetchedAt.getTime()) / 60000;
+  const stale = !securitySnapshotFresh(security, now);
   const flightHoursAway = (departure.getTime() - now.getTime()) / 3600000;
-  const liveValue = precheck ? security.precheckMinutes : security.generalMinutes;
-  const usable = Number.isFinite(liveValue) && ageMinutes <= 150 && flightHoursAway <= 7;
+  const waitMinutes = precheck ? security?.precheckMinutes : security?.generalMinutes;
+  const usable = Number.isFinite(waitMinutes) && !stale && flightHoursAway <= 7;
 
   if (!usable) {
-    return { minutes: fallback, source: "model", stale: ageMinutes > 150 };
+    return { minutes: fallback, source: "model", stale };
   }
 
   return {
-    minutes: Math.max(2, Math.round(liveValue + terminalAdjustment)),
+    minutes: Math.max(2, Math.round(waitMinutes + terminalAdjustment)),
     source: "official snapshot",
     stale: false,
   };
@@ -145,10 +149,11 @@ export function calculateDeparture({
   checkedBag = false,
   risk = 1,
   now = new Date(),
-  timeZone = "America/Los_Angeles",
+  airport = AIRPORTS.LAX,
+  timeZone = airport.timeZone,
 }) {
   const departure = new Date(flight.departure);
-  const baseRoadMinutes = Math.max(1, Math.round(route.baseMinutes || 34));
+  const baseRoadMinutes = Math.max(1, Math.round(route.baseMinutes || airport.fallbackRoute.baseMinutes));
   const riskIndex = Math.min(2, Math.max(0, Number(risk) || 0));
 
   let provisionalLeave = new Date(departure.getTime() - 150 * 60000);
@@ -163,7 +168,8 @@ export function calculateDeparture({
   let roadMinutes = Math.ceil(baseRoadMinutes * multiplier);
   roadMinutes += weatherRoadPenalty(weather, roadMinutes);
 
-  const terminalAdjustment = { "3": 2, "4": 0, "7": 1 }[String(flight.terminal)] || 1;
+  const terminalAdjustment = airport.securityAdjustment?.[flight.terminal] ??
+    airport.securityAdjustment?.default ?? 0;
   const securityEstimate = selectSecurity({
     departure,
     now,
@@ -173,12 +179,15 @@ export function calculateDeparture({
     timeZone,
   });
 
-  const terminalAccess =
-    mode === "parking"
-      ? Math.ceil(7 + (multiplier - 1) * 4)
-      : Math.ceil(9 + (multiplier - 1) * 10);
-  const parking = mode === "parking" ? 10 : 0;
-  const shuttle = mode === "parking" ? Math.ceil(20 + (multiplier - 1) * 13) : 0;
+  const drivingAndParking = mode === "parking";
+  const access = drivingAndParking ? airport.parkingAccess : airport.dropOffAccess;
+  const terminalAccess = Math.ceil(access.minutes + (multiplier - 1) * access.trafficFactor);
+  const parking = drivingAndParking ? airport.parkingMinutes : 0;
+  const transfer = airport.transfer;
+  const shuttle = drivingAndParking && transfer ? Math.ceil(
+    transfer.minutes + (multiplier - 1) * transfer.trafficFactor +
+    (transfer.terminalExtraMinutes?.[flight.terminal] ?? 0),
+  ) : 0;
   const bagDrop = checkedBag ? 18 : 0;
   const gateWalk = Math.max(8, Math.round(flight.walkMinutes || 12));
   const boardingCutoff = 15;

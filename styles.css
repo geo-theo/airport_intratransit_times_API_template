@@ -244,6 +244,22 @@ h2 {
   text-transform: uppercase;
 }
 
+.airport-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  color: var(--ink);
+  background: #faf8f2;
+  font: inherit;
+  font-weight: 700;
+}
+
+.airport-sources {
+  display: contents;
+}
+
 .location-field {
   min-height: 68px;
   display: grid;
@@ -738,6 +754,10 @@ h2 {
   stroke-linejoin: round;
   stroke-width: 6;
   filter: url(#route-shadow);
+}
+
+.route-approximate {
+  stroke-dasharray: 5 10;
 }
 
 .route-point {

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { AIRPORTS } from "../airports.js";
 import { calculateDeparture, trafficMultiplier } from "../calculator.js";
 
 const route = {
@@ -136,4 +137,56 @@ test("stale traffic snapshot falls back to the time-of-day model", () => {
   });
 
   assert.equal(result.trafficSource, "time-of-day model");
+});
+
+test("Denver and Phoenix use their own local hour during daylight saving time", () => {
+  const departure = new Date("2026-06-10T15:30:00.000Z");
+  const now = new Date("2026-06-10T10:00:00.000Z");
+  const denver = calculateDeparture({
+    airport: AIRPORTS.DEN, flight: { ...AIRPORTS.DEN.flights[0], departure }, route, now,
+  });
+  const phoenix = calculateDeparture({
+    airport: AIRPORTS.PHX, flight: { ...AIRPORTS.PHX.flights[0], departure }, route, now,
+  });
+
+  assert.equal(denver.components.security, 17);
+  assert.equal(phoenix.components.security, 24);
+  assert.equal(denver.securitySource, "model");
+  assert.equal(phoenix.securitySource, "model");
+});
+
+test("Phoenix economy parking includes the Sky Train transfer for the selected terminal", () => {
+  const airport = AIRPORTS.PHX;
+  const departure = baseFlight.departure;
+  const common = { airport, route, mode: "parking", now: new Date("2026-06-10T20:00:00.000Z") };
+  const terminalFour = calculateDeparture({ ...common, flight: { ...airport.flights[0], departure } });
+  const terminalThree = calculateDeparture({ ...common, flight: { ...airport.flights[1], departure } });
+
+  assert.equal(terminalFour.components.shuttle, 10);
+  assert.equal(terminalThree.components.shuttle, 13);
+});
+
+test("SEA garage parking adds parking and terminal access without a shuttle", () => {
+  const airport = AIRPORTS.SEA;
+  const flight = { ...airport.flights[0], departure: baseFlight.departure };
+  const common = { airport, flight, route, now: new Date("2026-06-10T20:00:00.000Z") };
+  const parking = calculateDeparture({ ...common, mode: "parking" });
+  const dropOff = calculateDeparture(common);
+
+  assert.equal(parking.components.parking, 9);
+  assert.equal(parking.components.terminalAccess, 9);
+  assert.equal(parking.components.shuttle, 0);
+  assert.ok(parking.leaveTime < dropOff.leaveTime);
+});
+
+test("an old security observation falls back even if the page was fetched recently", () => {
+  const result = calculateDeparture({
+    airport: AIRPORTS.SFO,
+    flight: { ...AIRPORTS.SFO.flights[0], departure: baseFlight.departure },
+    route,
+    security: { ...freshSecurity, observedAt: "2026-06-10T17:00:00.000Z" },
+    now: new Date("2026-06-10T20:00:00.000Z"),
+  });
+
+  assert.equal(result.securitySource, "model");
 });

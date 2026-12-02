@@ -1,4 +1,4 @@
-name: Refresh LAX data
+name: Refresh airport data
 
 on:
   schedule:
@@ -26,6 +26,9 @@ jobs:
 
       - name: Fetch official LAX wait times
         run: node scripts/refresh-lax-data.mjs
+
+      - name: Fetch official SFO checkpoint wait times
+        run: node scripts/refresh-sfo-data.mjs
 
       - name: Fetch open traffic snapshot
         run: node scripts/refresh-lax-traffic.mjs

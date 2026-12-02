@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta
       name="description"
-      content="A transparent prototype that estimates the latest safe time to leave for LAX."
+      content="Estimate when to leave for a sample flight from one of six U.S. airports."
     >
-    <title>Depart By - LAX departure buffer</title>
+    <title>Depart By - Airport departure planner</title>
     <link rel="stylesheet" href="./styles.css">
     <script type="module" src="./app.js"></script>
   </head>
@@ -22,10 +22,10 @@
         <span>Depart By</span>
       </a>
       <div class="header-meta">
-        <span class="airport-pill">LAX prototype</span>
-        <span class="signal-pill" id="header-signal">
-          <span class="signal-dot"></span>
-          Loading live signals
+        <span class="airport-pill" id="flight-airport">LAX prototype</span>
+        <span class="signal-pill" role="status">
+          <span class="signal-dot" aria-hidden="true"></span>
+          <span id="header-signal-text">Loading data sources</span>
         </span>
       </div>
     </header>
@@ -49,7 +49,14 @@
               <p class="step-label">01</p>
               <h2>Your trip</h2>
             </div>
-            <button class="text-button" id="random-flight" type="button">Pick another</button>
+            <button class="text-button" id="random-flight" type="button">Pick another flight</button>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="airport-select">Departure airport</label>
+            <select class="airport-select" id="airport-select">
+              <option value="LAX">LAX · Los Angeles</option>
+            </select>
           </div>
 
           <div class="field-group">
@@ -60,8 +67,8 @@
                 <circle cx="12" cy="10" r="2.2"/>
               </svg>
               <div>
-                <strong>Los Angeles Central Library</strong>
-                <span>630 W 5th St, Los Angeles, CA</span>
+                <strong id="origin-name">Los Angeles Central Library</strong>
+                <span id="origin-address">630 W 5th St, Los Angeles, CA</span>
               </div>
               <span class="prototype-tag">Sample</span>
             </div>
@@ -90,7 +97,7 @@
               </label>
               <label>
                 <input type="radio" name="travel-mode" value="parking">
-                <span>Economy parking</span>
+                <span id="parking-label">Economy parking</span>
               </label>
             </div>
           </fieldset>
@@ -178,7 +185,7 @@
               <div class="route-heading">
                 <div>
                   <p class="step-label">03</p>
-                  <h2>Downtown to LAX</h2>
+                  <h2 id="route-title">Downtown to LAX</h2>
                 </div>
                 <span id="route-distance">-- mi</span>
               </div>
@@ -203,8 +210,8 @@
                   />
                   <circle id="route-start" class="route-point start" cx="355" cy="40" r="7"/>
                   <circle id="route-end" class="route-point end" cx="42" cy="152" r="9"/>
-                  <text id="route-start-label" x="332" y="25" text-anchor="end">Downtown</text>
-                  <text id="route-end-label" x="18" y="176">LAX</text>
+                  <text id="route-start-label" x="355" y="25" text-anchor="middle">Downtown</text>
+                  <text id="route-end-label" x="42" y="176" text-anchor="middle">LAX</text>
                 </svg>
                 <div class="route-stat route-stat-left">
                   <span>Road baseline</span>
@@ -215,8 +222,8 @@
                   <strong id="traffic-factor">--</strong>
                 </div>
               </div>
-              <p class="route-disclaimer">
-                OSRM provides the road route, while the traffic factor blends time-of-day modeling with cached Caltrans and CHP signals.
+              <p class="route-disclaimer" id="route-disclaimer">
+                OSRM supplies the free-flow road route.
               </p>
             </article>
           </div>
@@ -224,7 +231,7 @@
           <article class="signals-card">
             <div class="card-heading">
               <div>
-                <p class="step-label">Live inputs</p>
+                <p class="step-label">Data sources</p>
                 <h2>What the estimate knows</h2>
               </div>
               <button class="refresh-button" id="refresh-data" type="button">
@@ -286,10 +293,10 @@
           <h2>Live where possible. Modeled where necessary.</h2>
         </div>
         <p>
-          GitHub Pages cannot hide API keys, so this prototype uses public,
-          browser-safe services and a scheduled repository update for LAX's
-          official security page plus open traffic feeds. Every estimate
-          identifies whether it is live, a recent snapshot, or a model.
+          Each airport uses public routing and weather services. LAX and SFO use
+          official checkpoint snapshots when available. LAX also uses traffic
+          snapshots. Time-of-day models fill in when security or traffic data
+          is unavailable.
         </p>
         <details>
           <summary>See calculation method and sources</summary>
@@ -302,9 +309,7 @@
             <div class="source-links">
               <a href="https://project-osrm.org/docs/v5.24.0/api/#route-service">OSRM routing docs</a>
               <a href="https://open-meteo.com/en/docs">Open-Meteo docs</a>
-              <a href="https://www.flylax.com/wait-times">Official LAX wait times</a>
-              <a href="https://dot.ca.gov/programs/traffic-operations/traveler-information/cwwp">Caltrans CWWP2</a>
-              <a href="https://quickmap.dot.ca.gov/trafficMapFaq.html">QuickMap FAQ</a>
+              <span class="airport-sources" id="airport-sources"></span>
             </div>
           </div>
         </details>
