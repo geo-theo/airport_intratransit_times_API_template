@@ -69,10 +69,14 @@ node scripts/refresh-lax-traffic.mjs
 2. In **Settings > Pages**, set **Source** to **GitHub Actions**.
 3. Push to `main`, or run the **Deploy GitHub Pages** workflow manually.
 
-The deployment workflow publishes the static repository. A second workflow
-runs every 15 minutes and refreshes `data/lax-security.json`,
-`data/traffic-lax.json`, and `data/sfo-security.json` inside the workflow. It
-deploys the refreshed site without creating bot commits.
+Pushes and scheduled runs use the same workflow. It runs the tests, refreshes
+`data/lax-security.json`, `data/traffic-lax.json`, and `data/sfo-security.json`,
+then uploads the site without creating bot commits. A separate job deploys
+that upload and retries once after 30 seconds if deployment fails.
+
+GitHub Actions schedules refreshes at minutes 7, 22, 37, and 52 of each hour.
+GitHub can delay or skip scheduled runs. Check the deployed JSON timestamps
+to determine how fresh the data is.
 
 ## Prototype assumptions
 
